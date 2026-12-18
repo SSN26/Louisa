@@ -200,7 +200,7 @@ export class ReportsService {
       throw new NotFoundException('Report not found or not yet released to client.');
     }
 
-    const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/verify/${report.verificationCode}`;
+    const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3005'}/verify/${report.verificationCode}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 110, margin: 1 });
     const qrImageBuf = Buffer.from(qrDataUrl.split(',')[1], 'base64');
 

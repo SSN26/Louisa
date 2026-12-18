@@ -18,5 +18,5 @@ ENV NODE_ENV=production
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/shared ./packages/shared
 COPY --from=builder /app/apps/web ./apps/web
-EXPOSE 3000
+EXPOSE 3005
 CMD ["npm", "--workspace=apps/web", "run", "start"]

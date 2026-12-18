@@ -82,7 +82,7 @@ spec:
         - name: web
           image: ghcr.io/ssn26/louisa-web:latest
           ports:
-            - containerPort: 3000
+            - containerPort: 3005
           envFrom:
             - secretRef:
                 name: louisa-secrets

@@ -73,7 +73,7 @@ services:
       AI_ENGINE_URL: http://ai-engine:8000
       JWT_SECRET: ${JWT_SECRET:-replace-with-64-char-random-hex-secret}
       REPORT_SIGNING_SECRET: ${REPORT_SIGNING_SECRET:-replace-with-report-hmac-signing-secret}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3005}
 
   web:
     build:
@@ -86,7 +86,7 @@ services:
     depends_on:
       - core-api
     ports:
-      - "3000:3000"
+      - "3005:3005"
 
   # Optional Self-Hosted NVIDIA NIM GPU Profile (requires NVIDIA NGC API Key & GPU Container Toolkit)
   nim-nemotron:

@@ -42,7 +42,7 @@ Louisa/
    # Terminal 2: NestJS Core API (port 4000, Swagger at /api/docs)
    npm run dev:api
 
-   # Terminal 3: Next.js 16 Frontend (port 3000)
+   # Terminal 3: Next.js 16 Frontend (port 3005)
    npm run dev:web
    ```
 
