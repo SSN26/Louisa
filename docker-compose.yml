@@ -1,0 +1,139 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-louisa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-louisa_prod}
+    volumes:
+      - louisa_pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-louisa} -d ${POSTGRES_DB:-louisa_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - louisa_redisdata:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-engine:
+    build:
+      context: ./services/ai-engine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      NVIDIA_LLM_MODEL: ${NVIDIA_LLM_MODEL:-nvidia/llama-3.3-nemotron-super-49b-v1}
+      NVIDIA_EMBED_MODEL: ${NVIDIA_EMBED_MODEL:-nvidia/nv-embedqa-e5-v5}
+      NVIDIA_ASR_BASE_URL: ${NVIDIA_ASR_BASE_URL:-}
+      NVIDIA_TTS_BASE_URL: ${NVIDIA_TTS_BASE_URL:-}
+      NVIDIA_NMT_BASE_URL: ${NVIDIA_NMT_BASE_URL:-}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  core-api:
+    build:
+      context: .
+      dockerfile: ./services/core-api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-engine:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-louisa}:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/${POSTGRES_DB:-louisa_prod}?schema=public
+      REDIS_URL: redis://redis:6379
+      AI_ENGINE_URL: http://ai-engine:8000
+      JWT_SECRET: ${JWT_SECRET:-replace-with-64-char-random-hex-secret}
+      REPORT_SIGNING_SECRET: ${REPORT_SIGNING_SECRET:-replace-with-report-hmac-signing-secret}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+
+  web:
+    build:
+      context: .
+      dockerfile: ./apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_CORE_API_URL: ${NEXT_PUBLIC_CORE_API_URL:-http://localhost:4000}
+        NEXT_PUBLIC_AI_ENGINE_URL: ${NEXT_PUBLIC_AI_ENGINE_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      - core-api
+    ports:
+      - "3000:3000"
+
+  # Optional Self-Hosted NVIDIA NIM GPU Profile (requires NVIDIA NGC API Key & GPU Container Toolkit)
+  nim-nemotron:
+    profiles: ["nvidia-gpu"]
+    image: nvcr.io/nim/nvidia/llama-3.3-nemotron-super-49b-v1:latest
+    environment:
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    ports:
+      - "8001:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  nim-parakeet-asr:
+    profiles: ["nvidia-gpu"]
+    image: nvcr.io/nim/nvidia/parakeet-ctc-1.1b-asr:latest
+    environment:
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    ports:
+      - "9001:9000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  nim-magpie-tts:
+    profiles: ["nvidia-gpu"]
+    image: nvcr.io/nim/nvidia/magpie-tts-multilingual:latest
+    environment:
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    ports:
+      - "9002:9000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  louisa_pgdata:
+  louisa_redisdata:

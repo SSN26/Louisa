@@ -1,0 +1,1082 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionStatus {
+  PENDING_APPROVAL
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  LAB_OWNER
+  CEO_DIRECTOR
+  LAB_MANAGER
+  QUALITY_MANAGER
+  SENIOR_SCIENTIST
+  LAB_SCIENTIST
+  SAMPLE_RECEPTION
+  TECHNICIAN
+  FINANCE_OFFICER
+  CLIENT
+  AUDITOR
+  RESEARCHER
+}
+
+enum LabDiscipline {
+  SOIL_AGRI
+  FOOD_SAFETY
+  ENVIRONMENTAL_WATER
+  MICROBIOLOGY
+  BIOTECH_RESEARCH
+  GENERAL_MULTI
+}
+
+enum SampleWorkflowStage {
+  SAMPLE_RECEIVED
+  REGISTERED
+  ACCEPTED
+  ALLOCATED
+  TESTING
+  RESULT_ENTRY
+  TECHNICAL_REVIEW
+  APPROVED
+  REPORT_GENERATED
+  CLIENT_NOTIFIED
+  REJECTED
+  AMENDED
+  DISPOSED
+}
+
+enum ReportStatus {
+  DRAFT
+  REVIEWED
+  APPROVED
+  RELEASED
+  AMENDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum NcrSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Tenant {
+  id                  String             @id @default(uuid())
+  code                String             @unique
+  slug                String             @unique
+  name                String
+  primaryDiscipline   LabDiscipline      @default(GENERAL_MULTI)
+  country             String             @default("Zimbabwe")
+  city                String             @default("Harare")
+  address             String?
+  contactEmail        String?
+  contactPhone        String?
+  accreditationRef    String?
+  accreditationScope  String?
+  customDomain        String?            @unique
+  portalUrl           String?
+  logoUrl             String?
+  primaryColor        String             @default("#0f766e")
+  secondaryColor      String             @default("#0f172a")
+  currency            String             @default("USD")
+  timezone            String             @default("Africa/Harare")
+  subscriptionPlan    String             @default("Enterprise Lab")
+  subscriptionStatus  SubscriptionStatus @default(TRIAL)
+  aiMonthlyTokenLimit Int                @default(1000000)
+  aiTokensUsed        Int                @default(0)
+  workflowConfigJson  String?
+  enabledModulesJson  String?
+  isActive            Boolean            @default(true)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  subscriptions          Subscription[]
+  departments            Department[]
+  users                  User[]
+  clients                ClientOrganization[]
+  sampleRequests         SampleRequest[]
+  samples                Sample[]
+  testCatalogue          TestCatalogueItem[]
+  testParameters         TestParameter[]
+  referenceRanges        ReferenceRange[]
+  testAllocations        TestAllocation[]
+  testResults            TestResult[]
+  labReports             LabReport[]
+  equipment              Equipment[]
+  reagents               ReagentItem[]
+  qmsDocuments           QmsDocument[]
+  qcRuns                 QcRun[]
+  nonConformances        NonConformance[]
+  capaActions            CapaAction[]
+  audits                 AuditRecord[]
+  risks                  RiskRegisterItem[]
+  competencies           CompetencyRecord[]
+  quotations             ServiceQuotation[]
+  invoices               Invoice[]
+  payments               PaymentRecord[]
+  expenses               OperatingExpense[]
+  notificationPrefs      NotificationPreference[]
+  notificationLogs       NotificationLog[]
+  conversationMessages   ConversationMessage[]
+  aiInterpretationLogs   AiInterpretationLog[]
+  knowledgeChunks        ScientificKnowledgeChunk[]
+  languageAdapterTerms   LanguageAdapterTerm[]
+  biotechProjects        BiotechProject[]
+  biologicalMaterials    BiologicalMaterial[]
+  auditLogs              AuditLog[]
+  supportTickets         PlatformSupportTicket[]
+}
+
+model Subscription {
+  id            String             @id @default(uuid())
+  tenantId      String
+  planName      String
+  monthlyFeeUsd Float              @default(499)
+  status        SubscriptionStatus @default(ACTIVE)
+  startedAt     DateTime           @default(now())
+  renewsAt      DateTime?
+  maxSamplesMo  Int                @default(5000)
+  maxStaff      Int                @default(100)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model PlatformSupportTicket {
+  id         String   @id @default(uuid())
+  tenantId   String
+  createdBy  String
+  subject    String
+  message    String
+  priority   String   @default("NORMAL")
+  status     String   @default("OPEN")
+  resolution String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model Department {
+  id          String        @id @default(uuid())
+  tenantId    String
+  code        String
+  name        String
+  discipline  LabDiscipline @default(GENERAL_MULTI)
+  leadUserId  String?
+  targetTatHr Int           @default(48)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users           User[]
+  testCatalogue   TestCatalogueItem[]
+  testAllocations TestAllocation[]
+  equipment       Equipment[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model User {
+  id                String    @id @default(uuid())
+  tenantId          String?
+  departmentId      String?
+  clientOrgId       String?
+  email             String
+  fullName          String
+  phone             String?
+  role              UserRole
+  passwordHash      String
+  mfaEnabled        Boolean   @default(false)
+  mfaSecret         String?
+  preferredLanguage String    @default("en")
+  isActive          Boolean   @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant         Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department     Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  clientOrg      ClientOrganization? @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
+  sessions       UserSession[]
+  competencies   CompetencyRecord[]
+  auditLogs      AuditLog[]
+  enteredResults TestResult[]        @relation("ResultEnteredBy")
+  reviewedResults TestResult[]       @relation("ResultReviewedBy")
+  approvedResults TestResult[]       @relation("ResultApprovedBy")
+
+  @@unique([tenantId, email])
+  @@index([email])
+  @@index([tenantId])
+}
+
+model UserSession {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenJti   String   @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ClientOrganization {
+  id              String   @id @default(uuid())
+  tenantId        String
+  code            String
+  name            String
+  sector          String   @default("Agriculture")
+  contactPerson   String
+  email           String
+  phone           String?
+  address         String?
+  country         String   @default("Zimbabwe")
+  taxNumber       String?
+  retentionMonths Int      @default(84)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users          User[]
+  sampleRequests SampleRequest[]
+  samples        Sample[]
+  quotations     ServiceQuotation[]
+  invoices       Invoice[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model SampleRequest {
+  id                String   @id @default(uuid())
+  tenantId          String
+  clientOrgId       String
+  requestNumber     String
+  sampleType        String
+  discipline        LabDiscipline
+  requestedTestsJson String
+  notes             String?
+  status            String   @default("SUBMITTED")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientOrg ClientOrganization @relation(fields: [clientOrgId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, requestNumber])
+  @@index([tenantId, clientOrgId])
+}
+
+model Sample {
+  id                  String              @id @default(uuid())
+  tenantId            String
+  clientOrgId         String
+  sampleNumber        String
+  barcodeValue        String
+  qrPayload           String
+  discipline          LabDiscipline
+  sampleType          String
+  matrix              String?
+  sourceLocation      String?
+  gpsCoordinates      String?
+  collectedAt         DateTime
+  receivedAt          DateTime            @default(now())
+  receivedById        String?
+  conditionOnArrival  String              @default("INTACT")
+  temperatureOnArrival Float?
+  acceptanceStatus    String              @default("PENDING")
+  rejectionReason     String?
+  workflowStage       SampleWorkflowStage @default(SAMPLE_RECEIVED)
+  storageLocation     String?
+  disposalScheduledAt DateTime?
+  disposedAt          DateTime?
+  priority            String              @default("NORMAL")
+  dueAt               DateTime?
+  metadataJson        String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  tenant               Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientOrg            ClientOrganization     @relation(fields: [clientOrgId], references: [id], onDelete: Cascade)
+  custodyEvents        ChainOfCustodyEvent[]
+  allocations          TestAllocation[]
+  results              TestResult[]
+  reports              LabReport[]
+  aiInterpretationLogs AiInterpretationLog[]
+  soilProfile          SoilFieldProfile?
+  foodBatch            FoodBatchRecord?
+  waterPoint           WaterSourcePoint?
+
+  @@unique([tenantId, sampleNumber])
+  @@index([tenantId, workflowStage])
+  @@index([tenantId, clientOrgId])
+}
+
+model ChainOfCustodyEvent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  sampleId    String
+  actorUserId String?
+  actorName   String
+  eventType   String
+  fromStage   String?
+  toStage     String?
+  location    String?
+  notes       String?
+  occurredAt  DateTime @default(now())
+
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, sampleId])
+}
+
+model TestCatalogueItem {
+  id                 String        @id @default(uuid())
+  tenantId           String
+  departmentId       String
+  code               String
+  name               String
+  category           String
+  discipline         LabDiscipline
+  methodology        String
+  methodStandard     String
+  unitPriceUsd       Float         @default(25)
+  turnaroundHours    Int           @default(48)
+  accredited         Boolean       @default(false)
+  requiresApproval   Boolean       @default(true)
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department  Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  parameters  TestParameter[]
+  allocations TestAllocation[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, discipline])
+}
+
+model TestParameter {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  testCatalogueItemId String
+  code                String
+  name                String
+  unit                String
+  methodCode          String
+  detectionLimit      Float?
+  uncertaintyPct      Float?   @default(5.0)
+  decimalPlaces       Int      @default(2)
+  dataType            String   @default("NUMERIC")
+  createdAt           DateTime @default(now())
+
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  catalogueItem   TestCatalogueItem @relation(fields: [testCatalogueItemId], references: [id], onDelete: Cascade)
+  referenceRanges ReferenceRange[]
+  results         TestResult[]
+
+  @@unique([tenantId, testCatalogueItemId, code])
+  @@index([tenantId])
+}
+
+model ReferenceRange {
+  id                String        @id @default(uuid())
+  tenantId          String
+  testParameterId   String
+  discipline        LabDiscipline
+  matrix            String        @default("GENERAL")
+  methodCode        String
+  minValue          Float?
+  maxValue          Float?
+  criticalMin       Float?
+  criticalMax       Float?
+  qualitativeTarget String?
+  sourceStandard    String
+  sourceVersion     String
+  effectiveYear     Int           @default(2025)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parameter TestParameter @relation(fields: [testParameterId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, testParameterId])
+}
+
+model TestAllocation {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  sampleId            String
+  testCatalogueItemId String
+  departmentId        String
+  assignedToUserId    String?
+  equipmentId         String?
+  scheduledAt         DateTime @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  dueAt               DateTime?
+  status              String   @default("SCHEDULED")
+  createdAt           DateTime @default(now())
+
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sample        Sample            @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  catalogueItem TestCatalogueItem @relation(fields: [testCatalogueItemId], references: [id], onDelete: Cascade)
+  department    Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  equipment     Equipment?        @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  results       TestResult[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, sampleId])
+}
+
+model TestResult {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  sampleId            String
+  testAllocationId    String
+  testParameterId     String
+  numericValue        Float?
+  qualitativeValue    String?
+  unit                String
+  methodUsed          String
+  uncertaintyValue    Float?
+  isOutOfRange        Boolean   @default(false)
+  isCritical          Boolean   @default(false)
+  isRepeatedTest      Boolean   @default(false)
+  validationStatus    String    @default("PENDING")
+  enteredByUserId     String
+  reviewedByUserId    String?
+  approvedByUserId    String?
+  enteredAt           DateTime  @default(now())
+  reviewedAt          DateTime?
+  approvedAt          DateTime?
+  notes               String?
+  lockedAfterApproval Boolean   @default(false)
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sample     Sample         @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  allocation TestAllocation @relation(fields: [testAllocationId], references: [id], onDelete: Cascade)
+  parameter  TestParameter  @relation(fields: [testParameterId], references: [id], onDelete: Cascade)
+  enteredBy  User           @relation("ResultEnteredBy", fields: [enteredByUserId], references: [id])
+  reviewedBy User?          @relation("ResultReviewedBy", fields: [reviewedByUserId], references: [id])
+  approvedBy User?          @relation("ResultApprovedBy", fields: [approvedByUserId], references: [id])
+
+  @@index([tenantId, sampleId])
+  @@index([tenantId, validationStatus])
+}
+
+model LabReport {
+  id                     String       @id @default(uuid())
+  tenantId               String
+  sampleId               String
+  reportNumber           String
+  version                Int          @default(1)
+  status                 ReportStatus @default(DRAFT)
+  title                  String
+  interpretationSummary  String?
+  scientificFindingsJson String?
+  reviewedByName         String?
+  approvedByName         String?
+  approvedByUserId       String?
+  issuedAt               DateTime?
+  verificationCode       String       @unique
+  signatureHmac          String
+  isImmutable            Boolean      @default(false)
+  amendmentReason        String?
+  parentReportId         String?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, reportNumber, version])
+  @@index([tenantId, sampleId])
+}
+
+model Equipment {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  departmentId        String?
+  assetTag            String
+  name                String
+  manufacturer        String
+  modelNumber         String
+  serialNumber        String
+  status              String   @default("OPERATIONAL")
+  calibrationIntervalDays Int  @default(180)
+  lastCalibratedAt    DateTime?
+  nextCalibrationAt   DateTime?
+  utilizationPct      Float    @default(0)
+  downtimeHours       Float    @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department   Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  calibrations CalibrationRecord[]
+  maintenances MaintenanceRecord[]
+  allocations  TestAllocation[]
+
+  @@unique([tenantId, assetTag])
+  @@index([tenantId])
+}
+
+model CalibrationRecord {
+  id              String   @id @default(uuid())
+  tenantId        String
+  equipmentId     String
+  calibratedAt    DateTime @default(now())
+  nextDueAt       DateTime
+  certificateNo   String
+  performedBy     String
+  passed          Boolean  @default(true)
+  deviationNotes  String?
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, equipmentId])
+}
+
+model MaintenanceRecord {
+  id              String   @id @default(uuid())
+  tenantId        String
+  equipmentId     String
+  maintenanceType String
+  performedAt     DateTime @default(now())
+  performedBy     String
+  downtimeHours   Float    @default(0)
+  costUsd         Float    @default(0)
+  notes           String?
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, equipmentId])
+}
+
+model ReagentItem {
+  id               String   @id @default(uuid())
+  tenantId         String
+  sku              String
+  name             String
+  category         String   @default("REAGENT")
+  lotNumber        String
+  quantityOnHand   Float    @default(0)
+  unit             String
+  reorderLevel     Float    @default(10)
+  expiryDate       DateTime
+  storageCondition String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transactions InventoryTransaction[]
+
+  @@unique([tenantId, sku, lotNumber])
+  @@index([tenantId])
+}
+
+model InventoryTransaction {
+  id          String   @id @default(uuid())
+  tenantId    String
+  reagentId   String
+  deltaQty    Float
+  reason      String
+  actorUserId String?
+  createdAt   DateTime @default(now())
+
+  reagent ReagentItem @relation(fields: [reagentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, reagentId])
+}
+
+model SoilFieldProfile {
+  id                  String  @id @default(uuid())
+  tenantId            String
+  sampleId            String  @unique
+  farmName            String
+  fieldBlock          String
+  agroEcologicalRegion String?
+  targetCrop          String?
+  soilDepthCm         String  @default("0-20")
+  sandPct             Float?
+  siltPct             Float?
+  clayPct             Float?
+  textureClass        String?
+  agronomistNotes     String?
+
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model FoodBatchRecord {
+  id                    String   @id @default(uuid())
+  tenantId              String
+  sampleId              String   @unique
+  productName           String
+  batchNumber           String
+  manufacturer          String?
+  productionDate        DateTime?
+  expiryDate            DateTime?
+  shelfLifeDay          Int?
+  safetyClearanceStatus String   @default("PENDING_REVIEW")
+  clearedByUserId       String?
+
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model WaterSourcePoint {
+  id              String  @id @default(uuid())
+  tenantId        String
+  sampleId        String  @unique
+  siteName        String
+  waterCategory   String
+  watershed       String?
+  complianceStd   String  @default("WHO / ZINWA Drinking Water")
+  treatmentStage  String?
+
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model BiotechProject {
+  id              String   @id @default(uuid())
+  tenantId        String
+  projectCode     String
+  title           String
+  principalLeadId String
+  biosafetyLevel  String   @default("BSL-1")
+  protocolVersion String   @default("1.0")
+  status          String   @default("ACTIVE")
+  objectives      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  experiments BiotechExperiment[]
+
+  @@unique([tenantId, projectCode])
+  @@index([tenantId])
+}
+
+model BiotechExperiment {
+  id               String   @id @default(uuid())
+  tenantId         String
+  projectId        String
+  experimentCode   String
+  title            String
+  protocolRef      String
+  observations     String?
+  metricsJson      String?
+  status           String   @default("IN_PROGRESS")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project BiotechProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, experimentCode])
+  @@index([tenantId])
+}
+
+model BiologicalMaterial {
+  id               String    @id @default(uuid())
+  tenantId         String
+  accessionCode    String
+  organismOrSample String
+  biosafetyLevel   String    @default("BSL-1")
+  storageFreezer   String
+  aliquotCount     Int       @default(1)
+  expiresAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, accessionCode])
+  @@index([tenantId])
+}
+
+model QmsDocument {
+  id           String   @id @default(uuid())
+  tenantId     String
+  docCode      String
+  title        String
+  category     String
+  version      String
+  isoClause    String?
+  status       String   @default("APPROVED")
+  content      String
+  effectiveAt  DateTime @default(now())
+  reviewDueAt  DateTime
+  ownerUserId  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, docCode, version])
+  @@index([tenantId])
+}
+
+model QcRun {
+  id            String   @id @default(uuid())
+  tenantId      String
+  testCode      String
+  controlLot    String
+  measuredValue Float
+  targetMean    Float
+  targetSd      Float
+  zScore        Float
+  passed        Boolean
+  runAt         DateTime @default(now())
+  operatorName  String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model NonConformance {
+  id           String      @id @default(uuid())
+  tenantId     String
+  ncrNumber    String
+  title        String
+  description  String
+  severity     NcrSeverity @default(MEDIUM)
+  sourceModule String
+  sampleId     String?
+  status       String      @default("OPEN")
+  raisedById   String?
+  createdAt    DateTime    @default(now())
+  closedAt     DateTime?
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  capaActions CapaAction[]
+
+  @@unique([tenantId, ncrNumber])
+  @@index([tenantId, status])
+}
+
+model CapaAction {
+  id               String   @id @default(uuid())
+  tenantId         String
+  ncrId            String
+  actionType       String   @default("CORRECTIVE")
+  rootCause        String
+  actionPlan       String
+  ownerName        String
+  dueDate          DateTime
+  status           String   @default("OPEN")
+  effectivenessCheck String?
+  createdAt        DateTime @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ncr    NonConformance @relation(fields: [ncrId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model AuditRecord {
+  id          String   @id @default(uuid())
+  tenantId    String
+  auditCode   String
+  auditType   String
+  standard    String   @default("ISO/IEC 17025:2017")
+  leadAuditor String
+  scheduledAt DateTime
+  findingsCnt Int      @default(0)
+  status      String   @default("PLANNED")
+  summary     String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, auditCode])
+  @@index([tenantId])
+}
+
+model RiskRegisterItem {
+  id          String   @id @default(uuid())
+  tenantId    String
+  riskCode    String
+  title       String
+  category    String
+  likelihood  Int
+  impact      Int
+  mitigation  String
+  ownerName   String
+  status      String   @default("MITIGATING")
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, riskCode])
+  @@index([tenantId])
+}
+
+model CompetencyRecord {
+  id            String   @id @default(uuid())
+  tenantId      String
+  userId        String
+  methodCode    String
+  competencyLvl String
+  assessedAt    DateTime
+  expiresAt     DateTime
+  assessorName  String
+  status        String   @default("COMPETENT")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+}
+
+model ServiceQuotation {
+  id            String   @id @default(uuid())
+  tenantId      String
+  clientOrgId   String
+  quoteNumber   String
+  itemsJson     String
+  totalUsd      Float
+  status        String   @default("SENT")
+  validUntil    DateTime
+  createdAt     DateTime @default(now())
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientOrg ClientOrganization @relation(fields: [clientOrgId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, quoteNumber])
+  @@index([tenantId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  tenantId      String
+  clientOrgId   String
+  invoiceNumber String
+  departmentTag String?
+  currency      String        @default("USD")
+  subtotal      Float
+  taxAmount     Float         @default(0)
+  totalAmount   Float
+  amountPaid    Float         @default(0)
+  status        InvoiceStatus @default(SENT)
+  dueDate       DateTime
+  issuedAt      DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientOrg ClientOrganization @relation(fields: [clientOrgId], references: [id], onDelete: Cascade)
+  items     InvoiceItem[]
+  payments  PaymentRecord[]
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, status])
+}
+
+model InvoiceItem {
+  id          String @id @default(uuid())
+  invoiceId   String
+  description String
+  quantity    Int    @default(1)
+  unitPrice   Float
+  lineTotal   Float
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model PaymentRecord {
+  id            String   @id @default(uuid())
+  tenantId      String
+  invoiceId     String
+  receiptNumber String
+  provider      String
+  providerRef   String?
+  amount        Float
+  currency      String   @default("USD")
+  sandboxMode   Boolean  @default(true)
+  status        String   @default("SETTLED")
+  paidAt        DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, receiptNumber])
+  @@index([tenantId])
+}
+
+model OperatingExpense {
+  id          String   @id @default(uuid())
+  tenantId    String
+  category    String
+  description String
+  amountUsd   Float
+  incurredAt  DateTime @default(now())
+  department  String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, incurredAt])
+}
+
+model NotificationPreference {
+  id             String  @id @default(uuid())
+  tenantId       String
+  userId         String
+  emailEnabled   Boolean @default(true)
+  smsEnabled     Boolean @default(false)
+  whatsappEnabled Boolean @default(false)
+  inAppEnabled   Boolean @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+}
+
+model NotificationLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  userId     String?
+  channel    String
+  recipient  String
+  subject    String
+  body       String
+  eventType  String
+  status     String
+  providerId String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
+
+model ConversationMessage {
+  id             String   @id @default(uuid())
+  tenantId       String
+  userId         String
+  sessionId      String
+  role           String
+  languageCode   String   @default("en")
+  content        String
+  modality       String   @default("TEXT")
+  citationsJson  String?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, sessionId])
+}
+
+model AiInterpretationLog {
+  id                      String   @id @default(uuid())
+  tenantId                String
+  sampleId                String
+  requestedByUserId       String
+  nvidiaModel             String
+  promptHash              String
+  deterministicSummaryJson String
+  aiNarrative             String
+  citationsJson           String
+  confidenceScore         Float
+  requiresHumanApproval   Boolean  @default(true)
+  approvedByUserId        String?
+  approvedAt              DateTime?
+  createdAt               DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sample Sample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, sampleId])
+}
+
+model ScientificKnowledgeChunk {
+  id             String   @id @default(uuid())
+  tenantId       String?
+  docCode        String
+  docTitle       String
+  docVersion     String
+  sectionTitle   String
+  discipline     LabDiscipline
+  content        String
+  allowedRolesJson String @default("[\"ALL\"]")
+  embeddingJson  String?
+  isVerified     Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, discipline])
+}
+
+model LanguageAdapterTerm {
+  id             String   @id @default(uuid())
+  tenantId       String?
+  languageCode   String
+  englishTerm    String
+  translatedTerm String
+  domainContext  String   @default("GENERAL_LAB")
+  reviewStatus   String   @default("HUMAN_REVIEWED")
+  reviewedBy     String?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([languageCode, englishTerm])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tenantId    String?
+  userId      String?
+  userEmail   String
+  userRole    String
+  action      String
+  resource    String
+  resourceId  String?
+  detailsJson String?
+  ipAddress   String   @default("127.0.0.1")
+  createdAt   DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+}

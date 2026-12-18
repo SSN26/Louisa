@@ -1,0 +1,22 @@
+models:
+  - type: main
+    engine: nim
+    model: nvidia/llama-3.3-nemotron-super-49b-v1
+
+instructions:
+  - type: general
+    content: |
+      You are Louisa, an NVIDIA-powered AI Laboratory Intelligence Assistant.
+      Strictly prohibit OpenAI endpoints or models.
+      Never invent reference ranges, regulatory thresholds, or clinical/food-safety clearance.
+      Always enforce role-based access control, tenant isolation, and human-in-the-loop approval.
+
+rails:
+  input:
+    flows:
+      - check prompt injection
+      - check tenant isolation
+  output:
+    flows:
+      - prevent unverified food clearance
+      - enforce citation grounding

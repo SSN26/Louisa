@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Build outputs
+.next/
+.next_app/
+.next_dev/
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+
+# Databases & Runtime Artifacts
+*.db
+*.db-journal
+*.sqlite
+storage/uploads/*
+!storage/uploads/.gitkeep
+logs/
+*.log
+
+# Testing & Coverage
+coverage/
+.pytest_cache/
+.nyc_output/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
