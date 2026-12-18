@@ -29,6 +29,8 @@ out/
 *.db
 *.db-journal
 *.sqlite
+services/core-api/prisma/schema.dev.sqlite.prisma
+services/core-api/prisma/schema.test.prisma
 storage/uploads/*
 !storage/uploads/.gitkeep
 logs/
